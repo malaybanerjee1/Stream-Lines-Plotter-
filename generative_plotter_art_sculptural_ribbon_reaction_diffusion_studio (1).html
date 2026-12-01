@@ -1,0 +1,1582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Generative Plotter Art — Sculptural Ribbon Simulation</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #ebe4d8;
+      color: #1e242b;
+    }
+
+    /* Subtle gallery desk background around the fine-art sheet */
+    .studio-backdrop {
+      background:
+        radial-gradient(circle at 50% 45%, #f4efe6 0%, #e4dcd0 100%);
+    }
+
+    /* Fine-art paper shadow & elevation */
+    .paper-frame {
+      box-shadow:
+        0 24px 60px -15px rgba(34, 30, 24, 0.22),
+        0 6px 18px -4px rgba(34, 30, 24, 0.10),
+        0 0 0 1px rgba(120, 108, 92, 0.18);
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Custom minimal range sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      background: rgba(30, 41, 59, 0.14);
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #233b5d;
+      border: 2px solid #faf6ee;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background: #172842;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #233b5d;
+      border: 2px solid #faf6ee;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+      cursor: pointer;
+    }
+
+    /* Glassmorphic floating control panel */
+    .glass-panel {
+      background: rgba(250, 246, 238, 0.84);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(110, 98, 82, 0.18);
+      box-shadow: 0 16px 40px -10px rgba(25, 22, 18, 0.16);
+    }
+
+    /* Custom scrollbar for mobile drawer */
+    .panel-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .panel-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .panel-scroll::-webkit-scrollbar-thumb {
+      background: rgba(35, 59, 93, 0.2);
+      border-radius: 999px;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+  </style>
+</head>
+<body class="studio-backdrop flex items-center justify-center relative select-none">
+
+  <!-- Main Artwork Viewport Container -->
+  <main id="viewport" class="w-full h-full flex items-center justify-center p-3 sm:p-6 md:p-8 relative">
+    <!-- Fine-Art Paper Sheet -->
+    <div id="paperWrapper" class="paper-frame relative rounded-md overflow-hidden bg-[#FAF6EE] flex items-center justify-center">
+      <canvas id="plotterCanvas" class="block w-full h-full"></canvas>
+
+      <!-- Subtle Pen Nib Indicator during active plotting -->
+      <div id="penIndicator" class="pointer-events-none absolute w-3 h-3 -ml-1.5 -mt-1.5 rounded-full border border-[#1d3557]/70 bg-[#1d3557]/20 opacity-0 transition-opacity duration-150 flex items-center justify-center">
+        <div class="w-1 h-1 rounded-full bg-[#1d3557]"></div>
+      </div>
+
+      <!-- Subtle bottom-left plotter telemetry badge -->
+      <div class="pointer-events-none absolute bottom-3 left-3.5 flex items-center gap-2 text-[10px] tracking-wider uppercase text-slate-600/60 mono">
+        <span id="statusDot" class="w-1.5 h-1.5 rounded-full bg-emerald-600/70"></span>
+        <span id="telemetryText">READY · 100%</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- Floating Toggle Button (when panel is collapsed) -->
+  <button
+    id="openPanelBtn"
+    aria-label="Open Plotter Controls"
+    class="glass-panel fixed top-4 right-4 z-30 px-3.5 py-2.5 rounded-full text-xs font-medium text-slate-800 flex items-center gap-2 hover:bg-[#FAF6EE] active:scale-95 transition-all hidden"
+  >
+    <svg class="w-4 h-4 text-[#233b5d]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+    </svg>
+    <span>Plotter Controls</span>
+  </button>
+
+  <!-- Floating Glassmorphic Control Panel -->
+  <aside
+    id="controlPanel"
+    class="glass-panel fixed bottom-3 left-3 right-3 sm:left-auto sm:bottom-auto sm:top-4 sm:right-4 sm:w-80 z-30 rounded-2xl p-4 text-slate-800 transition-all duration-300 max-h-[82vh] flex flex-col"
+  >
+    <!-- Header -->
+    <div class="flex items-center justify-between pb-3 border-b border-stone-400/20">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-[#233b5d]"></span>
+          <h1 class="text-xs font-semibold tracking-wider uppercase text-slate-900">AxiDraw Ribbon Study</h1>
+        </div>
+        <p class="text-[11px] text-slate-500 mt-0.5 mono" id="seedLabel">SEED #4821 · PARAMETRIC MESH</p>
+      </div>
+      <button
+        id="collapseBtn"
+        title="Collapse Panel"
+        class="p-2 rounded-xl hover:bg-stone-900/5 text-slate-600 transition-colors"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Scrollable Controls Body -->
+    <div class="panel-scroll overflow-y-auto pr-1 py-3 space-y-3.5 text-xs">
+
+      <!-- Quick Seed & Presets Row -->
+      <div class="grid grid-cols-2 gap-2">
+        <button
+          id="regenerateBtn"
+          class="py-2.5 px-3 rounded-xl bg-[#233b5d] hover:bg-[#192c47] active:scale-[0.98] text-[#FAF6EE] font-medium flex items-center justify-center gap-1.5 shadow-sm transition-all"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>New Seed</span>
+        </button>
+
+        <button
+          id="referencePresetBtn"
+          class="py-2.5 px-3 rounded-xl bg-stone-900/5 hover:bg-stone-900/10 active:scale-[0.98] text-slate-800 font-medium flex items-center justify-center gap-1.5 border border-stone-400/25 transition-all"
+          title="Restore exact composition matching the reference artwork"
+        >
+          <svg class="w-3.5 h-3.5 text-[#233b5d]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+          </svg>
+          <span>Reference Study</span>
+        </button>
+      </div>
+
+      <!-- Reaction-Diffusion Plotter Simulation Mode -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <label for="rdModeSelect" class="block text-[11px] font-medium text-slate-600">Reaction-Diffusion Field</label>
+          <button
+            id="stepRdBtn"
+            class="px-2 py-0.5 rounded-md bg-[#233b5d]/10 hover:bg-[#233b5d]/20 text-[#233b5d] text-[10px] font-medium mono transition-colors"
+            title="Advance PDE morphogenesis & inject chemical reagent pulse"
+          >
+            + Step / Pulse RD
+          </button>
+        </div>
+        <select
+          id="rdModeSelect"
+          class="w-full py-2 px-2.5 rounded-xl border border-stone-400/30 bg-white/75 text-slate-800 text-xs font-medium outline-none focus:border-[#233b5d] transition-colors cursor-pointer"
+        >
+          <option value="harmonic">1. Reference Harmonic Ribbon</option>
+          <option value="coral">2. Gray-Scott Coral / Labyrinth RD</option>
+          <option value="mitosis">3. Turing Spots &amp; Mitosis RD</option>
+          <option value="bz">4. Belousov-Zhabotinsky Spiral Waves</option>
+          <option value="caustic">5. Anisotropic RD Caustic Veins</option>
+        </select>
+        <p class="text-[10px] text-slate-500 mt-1">Tip: Drag across paper to inject chemical reagent into RD field.</p>
+      </div>
+
+      <!-- Museum-Grade Artist Color Palettes -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="block text-[11px] font-medium text-slate-600">Museum Artist Palette</label>
+          <span id="paletteNameBadge" class="text-[10px] text-slate-500 mono">Prussian Slate</span>
+        </div>
+        <div class="grid grid-cols-4 gap-1.5" id="paletteSelector">
+          <!-- Populated dynamically from PALETTES -->
+        </div>
+      </div>
+
+      <!-- Precision Geometry & Plotter Sliders -->
+      <div class="space-y-3 pt-1">
+        <!-- Line Thickness -->
+        <div>
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="text-slate-600 font-medium">Pen Nib Thickness</span>
+            <span id="lineThicknessVal" class="mono text-slate-800 font-medium">0.55 px</span>
+          </div>
+          <input id="lineThicknessSlider" type="range" min="0.15" max="2.20" step="0.05" value="0.55" />
+        </div>
+
+        <!-- Line Density -->
+        <div>
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="text-slate-600 font-medium">Contour Line Density</span>
+            <span id="lineCountVal" class="mono text-slate-800 font-medium">340</span>
+          </div>
+          <input id="lineCountSlider" type="range" min="80" max="420" step="10" value="340" />
+        </div>
+
+        <!-- Ribbon Width -->
+        <div>
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="text-slate-600 font-medium">Sculptural Ribbon Width</span>
+            <span id="ribbonWidthVal" class="mono text-slate-800 font-medium">1.00×</span>
+          </div>
+          <input id="ribbonWidthSlider" type="range" min="0.40" max="1.80" step="0.05" value="1.00" />
+        </div>
+
+        <!-- Reaction-Diffusion Coupling Intensity -->
+        <div>
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="text-slate-600 font-medium">RD Morphogenesis Coupling</span>
+            <span id="rdCouplingVal" class="mono text-slate-800 font-medium">0.85</span>
+          </div>
+          <input id="rdCouplingSlider" type="range" min="0.00" max="2.00" step="0.05" value="0.85" />
+        </div>
+
+        <!-- Twist & Pinch Frequency -->
+        <div>
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="text-slate-600 font-medium">Twist &amp; Pinch Nodes</span>
+            <span id="twistFreqVal" class="mono text-slate-800 font-medium">3.4</span>
+          </div>
+          <input id="twistFreqSlider" type="range" min="1.5" max="6.0" step="0.1" value="3.4" />
+        </div>
+
+        <!-- Plotter Speed -->
+        <div>
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="text-slate-600 font-medium">Pen Plotter Speed</span>
+            <span id="speedVal" class="mono text-slate-800 font-medium">6 lines/f</span>
+          </div>
+          <input id="speedSlider" type="range" min="1" max="30" step="1" value="6" />
+        </div>
+      </div>
+
+      <!-- Toggles Row -->
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button
+          id="instantToggleBtn"
+          class="py-2 px-2.5 rounded-xl border border-stone-400/25 bg-white/50 hover:bg-white/80 text-slate-800 text-[11px] font-medium flex items-center justify-between transition-all"
+        >
+          <span>Instant Plot</span>
+          <span id="instantBadge" class="px-1.5 py-0.5 rounded-md text-[9px] mono bg-stone-200 text-slate-600">OFF</span>
+        </button>
+
+        <button
+          id="paperTextureBtn"
+          class="py-2 px-2.5 rounded-xl border border-[#233b5d]/40 bg-[#233b5d]/10 text-slate-900 text-[11px] font-medium flex items-center justify-between transition-all"
+        >
+          <span>Cotton Paper</span>
+          <span id="paperBadge" class="px-1.5 py-0.5 rounded-md text-[9px] mono bg-[#233b5d] text-white">ON</span>
+        </button>
+
+        <button
+          id="breatheToggleBtn"
+          class="col-span-2 py-2 px-2.5 rounded-xl border border-stone-400/25 bg-white/50 hover:bg-white/80 text-slate-800 text-[11px] font-medium flex items-center justify-between transition-all"
+        >
+          <span class="flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-[#233b5d]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span>Live Morphogenesis Drift</span>
+          </span>
+          <span id="breatheBadge" class="px-1.5 py-0.5 rounded-md text-[9px] mono bg-stone-200 text-slate-600">OFF</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Footer Export Actions -->
+    <div class="pt-3 border-t border-stone-400/20 grid grid-cols-3 gap-1.5">
+      <button
+        id="exportPngBtn"
+        class="py-2 px-2 rounded-xl bg-white/80 hover:bg-white active:scale-[0.98] border border-stone-400/30 text-slate-800 text-[10px] font-medium flex items-center justify-center gap-1 transition-all"
+        title="Download 3K Ultra-HD Lossless PNG"
+      >
+        <svg class="w-3.5 h-3.5 text-slate-700 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        </svg>
+        <span>3K PNG</span>
+      </button>
+
+      <button
+        id="exportJpgBtn"
+        class="py-2 px-2 rounded-xl bg-white/80 hover:bg-white active:scale-[0.98] border border-stone-400/30 text-slate-800 text-[10px] font-medium flex items-center justify-center gap-1 transition-all"
+        title="Download 3K Ultra-HD Gallery JPG"
+      >
+        <svg class="w-3.5 h-3.5 text-slate-700 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        </svg>
+        <span>3K JPG</span>
+      </button>
+
+      <button
+        id="exportSvgBtn"
+        class="py-2 px-2 rounded-xl bg-white/80 hover:bg-white active:scale-[0.98] border border-stone-400/30 text-slate-800 text-[10px] font-medium flex items-center justify-center gap-1 transition-all"
+        title="Download true vector paths for AxiDraw / pen plotters"
+      >
+        <svg class="w-3.5 h-3.5 text-[#233b5d] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+        </svg>
+        <span>SVG</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Non-intrusive Toast Notification -->
+  <div
+    id="toast"
+    class="pointer-events-none fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-slate-900/90 text-[#FAF6EE] text-xs font-medium shadow-lg opacity-0 translate-y-2 transition-all duration-250"
+  >
+    Exported high-resolution artwork
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * GENERATIVE PLOTTER ART SIMULATION — SCULPTURAL TWISTED RIBBON
+     * ============================================================================
+     * Architecture:
+     * 1. Deterministic Seeded PRNG (Mulberry32) + Smooth 3D Gradient/Value Noise
+     *    with Fractal Brownian Motion (fBm) for organic billowing folds.
+     * 2. Multi-Layer Parametric Ribbon Surface Engine + 2D Reaction-Diffusion PDE:
+     *    - Primary Dense Ribbon (with sharp pinched waists, folded 3D caustics,
+     *      and undulating lateral shelves).
+     *    - Secondary Translucent Veil Ribbon (cross-twisting phase).
+     *    - Outer Left/Periphery Faint Ghost Contours.
+     * 3. Offscreen Cotton Rag Paper Texture Generator (cached at high DPI).
+     * 4. Progressive Plotter Line Queue + Instant Mode + Morphogenesis Drift Mode.
+     * 5. 3K Ultra-HD PNG/JPG & True Vector SVG Generator.
+     */
+
+    // ---------------------------------------------------------------------------
+    // 1. DETERMINISTIC SEEDED PRNG & 3D FBM NOISE
+    // ---------------------------------------------------------------------------
+    class SeededRandom {
+      constructor(seed = 4821) {
+        this.state = seed >>> 0;
+      }
+      next() {
+        let t = (this.state += 0x6d2b79f5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      }
+      range(min, max) {
+        return min + (max - min) * this.next();
+      }
+    }
+
+    class Noise3D {
+      constructor(seed = 4821) {
+        const rng = new SeededRandom(seed);
+        this.perm = new Uint8Array(512);
+        const p = new Uint8Array(256);
+        for (let i = 0; i < 256; i++) p[i] = i;
+        for (let i = 255; i > 0; i--) {
+          const j = Math.floor(rng.next() * (i + 1));
+          const tmp = p[i];
+          p[i] = p[j];
+          p[j] = tmp;
+        }
+        for (let i = 0; i < 512; i++) this.perm[i] = p[i & 255];
+      }
+
+      fade(t) {
+        return t * t * t * (t * (t * 6 - 15) + 10);
+      }
+
+      lerp(a, b, t) {
+        return a + t * (b - a);
+      }
+
+      grad(hash, x, y, z) {
+        const h = hash & 15;
+        const u = h < 8 ? x : y;
+        const v = h < 4 ? y : h === 12 || h === 14 ? x : z;
+        return ((h & 1) === 0 ? u : -u) + ((h & 2) === 0 ? v : -v);
+      }
+
+      noise(x, y, z) {
+        const X = Math.floor(x) & 255;
+        const Y = Math.floor(y) & 255;
+        const Z = Math.floor(z) & 255;
+
+        x -= Math.floor(x);
+        y -= Math.floor(y);
+        z -= Math.floor(z);
+
+        const u = this.fade(x);
+        const v = this.fade(y);
+        const w = this.fade(z);
+
+        const A = this.perm[X] + Y;
+        const AA = this.perm[A] + Z;
+        const AB = this.perm[A + 1] + Z;
+        const B = this.perm[X + 1] + Y;
+        const BA = this.perm[B] + Z;
+        const BB = this.perm[B + 1] + Z;
+
+        return this.lerp(
+          this.lerp(
+            this.lerp(this.grad(this.perm[AA], x, y, z), this.grad(this.perm[BA], x - 1, y, z), u),
+            this.lerp(this.grad(this.perm[AB], x, y - 1, z), this.grad(this.perm[BB], x - 1, y - 1, z), u),
+            v
+          ),
+          this.lerp(
+            this.lerp(this.grad(this.perm[AA + 1], x, y, z - 1), this.grad(this.perm[BA + 1], x - 1, y, z - 1), u),
+            this.lerp(this.grad(this.perm[AB + 1], x, y - 1, z - 1), this.grad(this.perm[BB + 1], x - 1, y - 1, z - 1), u),
+            v
+          ),
+          w
+        );
+      }
+
+      fbm(x, y, z, octaves = 3) {
+        let value = 0;
+        let amp = 0.5;
+        let freq = 1.0;
+        for (let i = 0; i < octaves; i++) {
+          value += amp * this.noise(x * freq, y * freq, z * freq);
+          freq *= 2.02;
+          amp *= 0.5;
+        }
+        return value;
+      }
+    }
+
+    // ---------------------------------------------------------------------------
+    // 2. 2D REACTION-DIFFUSION PDE ENGINE (GRAY-SCOTT / TURING / BZ / CAUSTIC)
+    // ---------------------------------------------------------------------------
+    class ReactionDiffusionEngine {
+      constructor(cols = 64, rows = 104) {
+        this.cols = cols;
+        this.rows = rows;
+        const size = cols * rows;
+        this.U = new Float32Array(size);
+        this.V = new Float32Array(size);
+        this.nextU = new Float32Array(size);
+        this.nextV = new Float32Array(size);
+        this.dU = 0.2097;
+        this.dV = 0.105;
+        this.feed = 0.0545;
+        this.kill = 0.062;
+        this.mode = 'harmonic';
+      }
+
+      configure(mode, seed = 4821) {
+        this.mode = mode;
+        const rng = new SeededRandom(seed + 137);
+        this.U.fill(1.0);
+        this.V.fill(0.0);
+
+        if (mode === 'coral') {
+          this.dU = 0.2097;
+          this.dV = 0.105;
+          this.feed = 0.0545;
+          this.kill = 0.062;
+        } else if (mode === 'mitosis') {
+          this.dU = 0.21;
+          this.dV = 0.105;
+          this.feed = 0.0367;
+          this.kill = 0.0649;
+        } else if (mode === 'bz') {
+          this.dU = 0.18;
+          this.dV = 0.09;
+          this.feed = 0.025;
+          this.kill = 0.052;
+        } else if (mode === 'caustic') {
+          this.dU = 0.22;
+          this.dV = 0.11;
+          this.feed = 0.046;
+          this.kill = 0.0594;
+        }
+
+        if (mode === 'harmonic') return;
+
+        // Seed chemical nuclei along the vertical sculptural spine
+        const seeds = 14;
+        for (let s = 0; s < seeds; s++) {
+          const ny = (s + 0.5) / seeds;
+          const nx = 0.5 + Math.sin(ny * Math.PI * 3.2 + rng.range(-0.6, 0.6)) * 0.16;
+          this.injectAtNormalized(nx, ny, 0.055, 0.85);
+        }
+        this.step(140);
+      }
+
+      injectAtNormalized(nx, ny, radius = 0.05, strength = 0.9) {
+        const cx = Math.floor(nx * this.cols);
+        const cy = Math.floor(ny * this.rows);
+        const radX = Math.max(2, Math.round(radius * this.cols));
+        const radY = Math.max(2, Math.round(radius * this.rows));
+
+        for (let dy = -radY; dy <= radY; dy++) {
+          for (let dx = -radX; dx <= radX; dx++) {
+            const x = cx + dx;
+            const y = cy + dy;
+            if (x <= 1 || x >= this.cols - 2 || y <= 1 || y >= this.rows - 2) continue;
+            const distSq = (dx / radX) ** 2 + (dy / radY) ** 2;
+            if (distSq <= 1.0) {
+              const idx = y * this.cols + x;
+              const falloff = 1.0 - distSq;
+              this.V[idx] = Math.min(1.0, this.V[idx] + strength * falloff * 0.65);
+              this.U[idx] = Math.max(0.0, this.U[idx] - strength * falloff * 0.45);
+            }
+          }
+        }
+      }
+
+      step(iterations = 10) {
+        if (this.mode === 'harmonic') return;
+        const w = this.cols;
+        const h = this.rows;
+        const { dU, dV, feed, kill } = this;
+
+        for (let iter = 0; iter < iterations; iter++) {
+          for (let y = 1; y < h - 1; y++) {
+            const rowOffset = y * w;
+            for (let x = 1; x < w - 1; x++) {
+              const i = rowOffset + x;
+              const u = this.U[i];
+              const v = this.V[i];
+
+              const lapU =
+                this.U[i - 1] * 0.2 +
+                this.U[i + 1] * 0.2 +
+                this.U[i - w] * 0.2 +
+                this.U[i + w] * 0.2 +
+                this.U[i - w - 1] * 0.05 +
+                this.U[i - w + 1] * 0.05 +
+                this.U[i + w - 1] * 0.05 +
+                this.U[i + w + 1] * 0.05 -
+                u;
+
+              const lapV =
+                this.V[i - 1] * 0.2 +
+                this.V[i + 1] * 0.2 +
+                this.V[i - w] * 0.2 +
+                this.V[i + w] * 0.2 +
+                this.V[i - w - 1] * 0.05 +
+                this.V[i - w + 1] * 0.05 +
+                this.V[i + w - 1] * 0.05 +
+                this.V[i + w + 1] * 0.05 -
+                v;
+
+              const uvv = u * v * v;
+              let nu = u + (dU * lapU - uvv + feed * (1.0 - u));
+              let nv = v + (dV * lapV + uvv - (feed + kill) * v);
+
+              if (this.mode === 'bz') {
+                nv += 0.008 * Math.sin(u * 6.28318);
+              }
+
+              this.nextU[i] = nu < 0 ? 0 : nu > 1 ? 1 : nu;
+              this.nextV[i] = nv < 0 ? 0 : nv > 1 ? 1 : nv;
+            }
+          }
+          const tmpU = this.U;
+          this.U = this.nextU;
+          this.nextU = tmpU;
+
+          const tmpV = this.V;
+          this.V = this.nextV;
+          this.nextV = tmpV;
+        }
+      }
+
+      sampleBilinear(nx, ny) {
+        if (this.mode === 'harmonic') return { v: 0, gradX: 0, gradY: 0 };
+        const gx = Math.max(1, Math.min(this.cols - 2.001, nx * (this.cols - 1)));
+        const gy = Math.max(1, Math.min(this.rows - 2.001, ny * (this.rows - 1)));
+        const x0 = Math.floor(gx);
+        const y0 = Math.floor(gy);
+        const tx = gx - x0;
+        const ty = gy - y0;
+
+        const w = this.cols;
+        const i00 = y0 * w + x0;
+        const v00 = this.V[i00];
+        const v10 = this.V[i00 + 1];
+        const v01 = this.V[i00 + w];
+        const v11 = this.V[i00 + w + 1];
+
+        const v0 = v00 + (v10 - v00) * tx;
+        const v1 = v01 + (v11 - v01) * tx;
+        const v = v0 + (v1 - v0) * ty;
+
+        const gradX = ((v10 - v00) * (1 - ty) + (v11 - v01) * ty);
+        const gradY = ((v01 - v00) * (1 - tx) + (v11 - v10) * tx);
+
+        return { v, gradX, gradY };
+      }
+    }
+
+    // ---------------------------------------------------------------------------
+    // 3. MUSEUM-GRADE ARTIST COLOR PALETTES
+    // ---------------------------------------------------------------------------
+    const PALETTES = {
+      prussian: {
+        name: 'Prussian Slate',
+        swatch: ['#1e3554', '#506a8a', '#b8afa4'],
+        paperBg: '#FAF6EE',
+        paperTint: '#F2ECE0',
+        primary: [30, 53, 84],
+        secondary: [82, 108, 140],
+        ghost: [152, 142, 132],
+        svgPrimary: '#1e3554',
+        svgSecondary: '#526c8c',
+        svgGhost: '#988e84'
+      },
+      hokusai: {
+        name: 'Hokusai Edo Indigo',
+        swatch: ['#16325b', '#3a6ea5', '#c4b69c'],
+        paperBg: '#F9F4E8',
+        paperTint: '#EFE6D5',
+        primary: [22, 50, 91],
+        secondary: [58, 110, 165],
+        ghost: [164, 150, 126],
+        svgPrimary: '#16325b',
+        svgSecondary: '#3a6ea5',
+        svgGhost: '#a4967e'
+      },
+      rothko: {
+        name: 'Rothko Seagram',
+        swatch: ['#4a1822', '#8c3b2b', '#c29b70'],
+        paperBg: '#FBF5EC',
+        paperTint: '#F3E7D8',
+        primary: [74, 24, 34],
+        secondary: [140, 59, 43],
+        ghost: [176, 142, 108],
+        svgPrimary: '#4a1822',
+        svgSecondary: '#8c3b2b',
+        svgGhost: '#b08e6c'
+      },
+      monet: {
+        name: 'Monet Giverny',
+        swatch: ['#2d4f5c', '#5b8a82', '#9d8ca1'],
+        paperBg: '#FAF7F0',
+        paperTint: '#F0ECE2',
+        primary: [45, 79, 92],
+        secondary: [91, 138, 130],
+        ghost: [157, 140, 161],
+        svgPrimary: '#2d4f5c',
+        svgSecondary: '#5b8a82',
+        svgGhost: '#9d8ca1'
+      },
+      turner: {
+        name: 'Turner Venetian Gold',
+        swatch: ['#5c2c1d', '#b86b28', '#d4a857'],
+        paperBg: '#FCF7ED',
+        paperTint: '#F4EBDA',
+        primary: [92, 44, 29],
+        secondary: [184, 107, 40],
+        ghost: [192, 158, 102],
+        svgPrimary: '#5c2c1d',
+        svgSecondary: '#b86b28',
+        svgGhost: '#c09e66'
+      },
+      kandinsky: {
+        name: 'Kandinsky Bauhaus',
+        swatch: ['#1b3668', '#a62c2b', '#c9932c'],
+        paperBg: '#FAF6EE',
+        paperTint: '#F2ECE1',
+        primary: [27, 54, 104],
+        secondary: [166, 44, 43],
+        ghost: [176, 138, 76],
+        svgPrimary: '#1b3668',
+        svgSecondary: '#a62c2b',
+        svgGhost: '#b08a4c'
+      },
+      agnes: {
+        name: 'Agnes Martin Mist',
+        swatch: ['#4d555e', '#86939e', '#c7bfb5'],
+        paperBg: '#FBF8F3',
+        paperTint: '#F3EFE8',
+        primary: [77, 85, 94],
+        secondary: [134, 147, 158],
+        ghost: [178, 170, 160],
+        svgPrimary: '#4d555e',
+        svgSecondary: '#86939e',
+        svgGhost: '#b2aaa0'
+      },
+      klein: {
+        name: 'Yves Klein & Ochre',
+        swatch: ['#002fa7', '#3860c7', '#c89d54'],
+        paperBg: '#FAF7F2',
+        paperTint: '#F2EDE4',
+        primary: [0, 47, 167],
+        secondary: [56, 96, 199],
+        ghost: [182, 148, 92],
+        svgPrimary: '#002fa7',
+        svgSecondary: '#3860c7',
+        svgGhost: '#b6945c'
+      }
+    };
+
+    // ---------------------------------------------------------------------------
+    // 4. APPLICATION STATE & DOM REFERENCES
+    // ---------------------------------------------------------------------------
+    const state = {
+      seed: 4821,
+      isReferenceStudy: true,
+      rdMode: 'harmonic',
+      paletteKey: 'prussian',
+      lineThickness: 0.55,
+      lineCount: 340,
+      ribbonWidth: 1.0,
+      rdCoupling: 0.85,
+      twistFreq: 3.4,
+      plotSpeed: 6,
+      instantPlot: false,
+      paperTexture: true,
+      breathing: false,
+      timePhase: 0,
+      isPlotting: false,
+      currentStrokeIdx: 0,
+      strokes: []
+    };
+
+    const canvas = document.getElementById('plotterCanvas');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const paperWrapper = document.getElementById('paperWrapper');
+    const viewport = document.getElementById('viewport');
+    const penIndicator = document.getElementById('penIndicator');
+    const telemetryText = document.getElementById('telemetryText');
+    const statusDot = document.getElementById('statusDot');
+    const seedLabel = document.getElementById('seedLabel');
+    const paletteNameBadge = document.getElementById('paletteNameBadge');
+    const toastEl = document.getElementById('toast');
+
+    const rdEngine = new ReactionDiffusionEngine(64, 104);
+    let logicalWidth = 600;
+    let logicalHeight = 972;
+    let paperCacheCanvas = null;
+    let paperCacheKey = '';
+
+    // ---------------------------------------------------------------------------
+    // 5. COTTON RAG PAPER TEXTURE GENERATOR
+    // ---------------------------------------------------------------------------
+    function getPaperTextureCanvas(w, h) {
+      const palette = PALETTES[state.paletteKey];
+      const key = `${w}x${h}-${state.paletteKey}-${state.paperTexture}`;
+      if (paperCacheCanvas && paperCacheKey === key) {
+        return paperCacheCanvas;
+      }
+
+      const off = document.createElement('canvas');
+      off.width = w;
+      off.height = h;
+      const octx = off.getContext('2d', { alpha: false });
+
+      const grad = octx.createRadialGradient(
+        w * 0.5, h * 0.45, w * 0.08,
+        w * 0.5, h * 0.5, Math.max(w, h) * 0.78
+      );
+      grad.addColorStop(0, palette.paperBg);
+      grad.addColorStop(1, palette.paperTint);
+      octx.fillStyle = grad;
+      octx.fillRect(0, 0, w, h);
+
+      if (state.paperTexture) {
+        const rng = new SeededRandom(9103);
+        const imgData = octx.getImageData(0, 0, w, h);
+        const data = imgData.data;
+        for (let i = 0; i < data.length; i += 4) {
+          const grain = (rng.next() - 0.5) * 9;
+          data[i] = Math.min(255, Math.max(0, data[i] + grain));
+          data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + grain));
+          data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + grain * 0.9));
+        }
+        octx.putImageData(imgData, 0, 0);
+
+        octx.save();
+        octx.strokeStyle = 'rgba(130, 118, 102, 0.045)';
+        octx.lineWidth = 0.7;
+        const fiberCount = Math.floor((w * h) / 2800);
+        for (let i = 0; i < fiberCount; i++) {
+          const fx = rng.range(0, w);
+          const fy = rng.range(0, h);
+          const angle = rng.range(0, Math.PI * 2);
+          const len = rng.range(4, 14);
+          octx.beginPath();
+          octx.moveTo(fx, fy);
+          octx.quadraticCurveTo(
+            fx + Math.cos(angle + 0.35) * len * 0.5,
+            fy + Math.sin(angle + 0.35) * len * 0.5,
+            fx + Math.cos(angle) * len,
+            fy + Math.sin(angle) * len
+          );
+          octx.stroke();
+        }
+        octx.restore();
+      }
+
+      paperCacheCanvas = off;
+      paperCacheKey = key;
+      return off;
+    }
+
+    // ---------------------------------------------------------------------------
+    // 6. SCULPTURAL PARAMETRIC RIBBON + REACTION-DIFFUSION FIELD GENERATOR
+    // ---------------------------------------------------------------------------
+    function buildPlotterStrokes(w, h, phase = 0) {
+      const palette = PALETTES[state.paletteKey];
+      const noise = new Noise3D(state.seed);
+      const rng = new SeededRandom(state.seed + 7919);
+
+      const strokes = [];
+      const steps = 250;
+      const totalPrimary = state.lineCount;
+      const totalSecondary = Math.round(totalPrimary * 0.42);
+      const totalGhost = Math.round(totalPrimary * 0.22);
+
+      // Reference study parameters match the exact pinched-waist sculptural silhouette
+      const freq = state.isReferenceStudy ? state.twistFreq : state.twistFreq * rng.range(0.92, 1.08);
+      const p1 = state.isReferenceStudy ? 0.35 : rng.range(0, Math.PI * 2);
+      const p2 = state.isReferenceStudy ? 1.85 : rng.range(0, Math.PI * 2);
+      const p3 = state.isReferenceStudy ? -0.75 : rng.range(0, Math.PI * 2);
+      const widthScale = state.ribbonWidth;
+      const baseThickness = state.lineThickness;
+      const rdStrength = state.rdMode === 'harmonic' ? 0 : state.rdCoupling;
+
+      // Helper to evaluate a single continuous ribbon strand across vertical parameter t in [-0.04, 1.04]
+      function computeRibbonStrand(u, layerType) {
+        // u in [-1, 1] across the width of the ribbon sheet
+        const pts = [];
+        const isGhost = layerType === 'ghost';
+        const isSecondary = layerType === 'secondary';
+
+        const layerPhaseOffset = isGhost ? -1.35 : isSecondary ? 0.95 : 0.0;
+        const layerWidthMult = isGhost ? 1.55 : isSecondary ? 1.18 : 1.0;
+
+        for (let s = 0; s <= steps; s++) {
+          const t = -0.04 + (s / steps) * 1.08; // vertical normalized coordinate
+          const angle = t * Math.PI * freq + p1 + layerPhaseOffset + phase * 0.35;
+
+          // Spine centerline S-curve with pinched waist choreography
+          const spineX =
+            w * 0.52 +
+            w * 0.095 * Math.sin(t * Math.PI * 2.15 + p2 + phase * 0.2) +
+            w * 0.055 * Math.cos(t * Math.PI * 3.8 + p3) +
+            w * 0.08 * noise.fbm(t * 2.1, 0.4, phase * 0.15, 3);
+
+          // Sculptural pinched-waist envelope (creates tight hourglass necks & wide billowing shelves)
+          const waistA = 0.22 + 0.78 * Math.pow(Math.abs(Math.sin(angle)), 1.35);
+          const shelfB = 0.35 + 0.65 * Math.pow(Math.cos(t * Math.PI * (freq * 0.72) + p3) * 0.5 + 0.5, 1.2);
+          const halfWidth = w * 0.31 * widthScale * layerWidthMult * waistA * shelfB;
+
+          // 3D ribbon cross-sectional twist & fold projection
+          const twistTheta = angle * 1.15 + u * 0.65;
+          const foldDepth = Math.sin(twistTheta + u * Math.PI * 0.52);
+          const lateralProj = Math.sin(u * Math.PI * 0.5) * Math.cos(twistTheta * 0.62);
+
+          // Organic fBm billow displacement
+          const nX = noise.fbm(t * 2.6 + u * 0.55, u * 1.35, phase * 0.22, 3);
+          const nY = noise.fbm(t * 2.4 - 4.1, u * 1.2 + 2.3, phase * 0.22, 3);
+
+          let x =
+            spineX +
+            halfWidth * (0.76 * lateralProj + 0.38 * foldDepth * Math.cos(u * 1.7)) +
+            w * 0.11 * widthScale * nX * (0.45 + 0.55 * Math.abs(u));
+
+          // Vertical perspective foreshortening along folded shelves
+          let y =
+            t * h +
+            h * 0.032 * Math.sin(u * Math.PI * 0.85 + twistTheta) * (0.3 + 0.7 * waistA) +
+            h * 0.028 * nY;
+
+          // Ghost outer peripheral contours drift delicately to the left margin
+          if (isGhost) {
+            x -= w * (0.12 + 0.09 * Math.sin(t * Math.PI * 2.4 + 0.7));
+            y += h * 0.015 * Math.cos(t * Math.PI * 3.0);
+          }
+
+          // Couple 2D Reaction-Diffusion PDE concentration & gradients into the ribbon
+          if (rdStrength > 0) {
+            const nx = Math.max(0.02, Math.min(0.98, x / w));
+            const ny = Math.max(0.02, Math.min(0.98, y / h));
+            const rd = rdEngine.sampleBilinear(nx, ny);
+            const curlX = -rd.gradY * 2.4 + (rd.v - 0.22) * 0.55;
+            const curlY = rd.gradX * 2.4;
+            x += w * 0.095 * rdStrength * curlX * (0.35 + 0.65 * Math.abs(u));
+            y += h * 0.045 * rdStrength * curlY;
+          }
+
+          pts.push({ x, y });
+        }
+
+        // Edge-weighted alpha falloff so inner caustics glow and outer edges taper softly
+        const edgeFade = 1.0 - 0.42 * Math.pow(Math.abs(u), 2.2);
+        let rgb = palette.primary;
+        let alpha = 0.22 * edgeFade;
+        let lineWidth = baseThickness;
+
+        if (isSecondary) {
+          rgb = palette.secondary;
+          alpha = 0.14 * edgeFade;
+          lineWidth = baseThickness * 0.92;
+        } else if (isGhost) {
+          rgb = palette.ghost;
+          alpha = 0.13 * edgeFade;
+          lineWidth = baseThickness * 0.82;
+        }
+
+        return { pts, rgb, alpha, lineWidth, layerType };
+      }
+
+      // 1. Faint peripheral ghost contours (drawn first under main ribbon)
+      for (let i = 0; i < totalGhost; i++) {
+        const u = -1 + (2 * i) / Math.max(1, totalGhost - 1);
+        strokes.push(computeRibbonStrand(u, 'ghost'));
+      }
+
+      // 2. Secondary translucent cross-twisting veil
+      for (let i = 0; i < totalSecondary; i++) {
+        const u = -1 + (2 * i) / Math.max(1, totalSecondary - 1);
+        strokes.push(computeRibbonStrand(u, 'secondary'));
+      }
+
+      // 3. Primary high-density sculptural ribbon
+      for (let i = 0; i < totalPrimary; i++) {
+        const u = -1 + (2 * i) / Math.max(1, totalPrimary - 1);
+        strokes.push(computeRibbonStrand(u, 'primary'));
+      }
+
+      return strokes;
+    }
+
+    // ---------------------------------------------------------------------------
+    // 7. CANVAS RENDERING & PROGRESSIVE PLOTTER ENGINE
+    // ---------------------------------------------------------------------------
+    function drawStrokeToContext(targetCtx, stroke) {
+      const pts = stroke.pts;
+      if (!pts || pts.length < 2) return;
+
+      const [r, g, b] = stroke.rgb;
+      targetCtx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${stroke.alpha.toFixed(4)})`;
+      targetCtx.lineWidth = stroke.lineWidth;
+      targetCtx.lineCap = 'round';
+      targetCtx.lineJoin = 'round';
+
+      targetCtx.beginPath();
+      targetCtx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length - 1; i++) {
+        const xc = (pts[i].x + pts[i + 1].x) * 0.5;
+        const yc = (pts[i].y + pts[i + 1].y) * 0.5;
+        targetCtx.quadraticCurveTo(pts[i].x, pts[i].y, xc, yc);
+      }
+      const last = pts[pts.length - 1];
+      targetCtx.lineTo(last.x, last.y);
+      targetCtx.stroke();
+    }
+
+    function updateTelemetry() {
+      const total = state.strokes.length;
+      if (total === 0) return;
+
+      if (state.breathing) {
+        statusDot.className = 'w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse';
+        telemetryText.textContent = `DRIFT · ${state.rdMode.toUpperCase()} · ${total} PATHS`;
+        return;
+      }
+
+      const pct = Math.min(100, Math.round((state.currentStrokeIdx / total) * 100));
+      if (state.isPlotting && pct < 100) {
+        statusDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse';
+        telemetryText.textContent = `PLOTTING · ${pct}% (${state.currentStrokeIdx}/${total})`;
+      } else {
+        statusDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-600/80';
+        telemetryText.textContent = `READY · 100% (${total} PATHS)`;
+        penIndicator.style.opacity = '0';
+      }
+    }
+
+    function paintPaperBase() {
+      const paperTex = getPaperTextureCanvas(logicalWidth, logicalHeight);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.drawImage(paperTex, 0, 0, logicalWidth, logicalHeight);
+    }
+
+    function startPlot(recomputeGeometry = true) {
+      if (recomputeGeometry) {
+        state.strokes = buildPlotterStrokes(logicalWidth, logicalHeight, state.timePhase);
+      }
+
+      paintPaperBase();
+      seedLabel.textContent = `SEED #${state.seed} · ${state.rdMode.toUpperCase()}`;
+
+      if (state.instantPlot || state.breathing) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'multiply';
+        for (let i = 0; i < state.strokes.length; i++) {
+          drawStrokeToContext(ctx, state.strokes[i]);
+        }
+        ctx.restore();
+        state.currentStrokeIdx = state.strokes.length;
+        state.isPlotting = false;
+        penIndicator.style.opacity = '0';
+        updateTelemetry();
+      } else {
+        state.currentStrokeIdx = 0;
+        state.isPlotting = true;
+        updateTelemetry();
+      }
+    }
+
+    function animationLoop() {
+      if (state.breathing) {
+        state.timePhase += 0.018;
+        if (state.rdMode !== 'harmonic') {
+          rdEngine.step(2);
+        }
+        state.strokes = buildPlotterStrokes(logicalWidth, logicalHeight, state.timePhase);
+        paintPaperBase();
+        ctx.save();
+        ctx.globalCompositeOperation = 'multiply';
+        for (let i = 0; i < state.strokes.length; i++) {
+          drawStrokeToContext(ctx, state.strokes[i]);
+        }
+        ctx.restore();
+        state.currentStrokeIdx = state.strokes.length;
+        updateTelemetry();
+      } else if (state.isPlotting) {
+        const endIdx = Math.min(state.strokes.length, state.currentStrokeIdx + state.plotSpeed);
+        ctx.save();
+        ctx.globalCompositeOperation = 'multiply';
+        for (let i = state.currentStrokeIdx; i < endIdx; i++) {
+          drawStrokeToContext(ctx, state.strokes[i]);
+        }
+        ctx.restore();
+
+        state.currentStrokeIdx = endIdx;
+
+        // Position virtual AxiDraw pen nib indicator at tip of active stroke
+        if (endIdx > 0 && endIdx < state.strokes.length) {
+          const activeStroke = state.strokes[endIdx - 1];
+          const midPt = activeStroke.pts[Math.floor(activeStroke.pts.length * 0.5)];
+          if (midPt) {
+            penIndicator.style.opacity = '1';
+            penIndicator.style.transform = `translate(${midPt.x}px, ${midPt.y}px)`;
+          }
+        }
+
+        if (state.currentStrokeIdx >= state.strokes.length) {
+          state.isPlotting = false;
+          penIndicator.style.opacity = '0';
+        }
+        updateTelemetry();
+      }
+
+      requestAnimationFrame(animationLoop);
+    }
+
+    function resizeCanvas() {
+      const rect = viewport.getBoundingClientRect();
+      const padW = Math.max(260, rect.width - 24);
+      const padH = Math.max(360, rect.height - 24);
+
+      // Preserve classic fine-art portrait aspect ratio (~1 : 1.62)
+      const targetAspect = 1 / 1.62;
+      let w = padH * targetAspect;
+      let h = padH;
+      if (w > padW) {
+        w = padW;
+        h = padW / targetAspect;
+      }
+
+      logicalWidth = Math.round(w);
+      logicalHeight = Math.round(h);
+
+      paperWrapper.style.width = `${logicalWidth}px`;
+      paperWrapper.style.height = `${logicalHeight}px`;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(logicalWidth * dpr);
+      canvas.height = Math.round(logicalHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      paperCacheCanvas = null;
+      startPlot(true);
+    }
+
+    // ---------------------------------------------------------------------------
+    // 8. UI CONTROLS, PALETTE RENDERER & VECTOR SVG EXPORT
+    // ---------------------------------------------------------------------------
+    function renderPaletteButtons() {
+      const container = document.getElementById('paletteSelector');
+      if (!container) return;
+      container.innerHTML = '';
+
+      Object.entries(PALETTES).forEach(([key, pal]) => {
+        const isSelected = state.paletteKey === key;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.title = pal.name;
+        btn.className = `p-1.5 rounded-xl border transition-all flex flex-col items-center gap-1 ${
+          isSelected
+            ? 'border-[#233b5d] bg-[#233b5d]/10 shadow-xs scale-[1.02]'
+            : 'border-stone-400/25 bg-white/60 hover:bg-white'
+        }`;
+
+        const swatchRow = document.createElement('div');
+        swatchRow.className = 'flex items-center gap-0.5';
+        pal.swatch.forEach((hex) => {
+          const dot = document.createElement('span');
+          dot.className = 'w-2.5 h-2.5 rounded-full border border-black/10';
+          dot.style.backgroundColor = hex;
+          swatchRow.appendChild(dot);
+        });
+
+        const label = document.createElement('span');
+        label.className = 'text-[9px] text-slate-700 font-medium truncate w-full text-center';
+        label.textContent = pal.name.split(' ')[0];
+
+        btn.appendChild(swatchRow);
+        btn.appendChild(label);
+
+        btn.addEventListener('click', () => {
+          state.paletteKey = key;
+          paletteNameBadge.textContent = pal.name;
+          paperWrapper.style.backgroundColor = pal.paperBg;
+          paperCacheCanvas = null;
+          renderPaletteButtons();
+          startPlot(true);
+        });
+
+        container.appendChild(btn);
+      });
+    }
+
+    function exportVectorSVG() {
+      const palette = PALETTES[state.paletteKey];
+      const strokes = state.strokes.length
+        ? state.strokes
+        : buildPlotterStrokes(logicalWidth, logicalHeight, state.timePhase);
+
+      const groups = { ghost: [], secondary: [], primary: [] };
+      strokes.forEach((s) => {
+        if (s.pts.length < 2) return;
+        let d = `M ${s.pts[0].x.toFixed(2)} ${s.pts[0].y.toFixed(2)}`;
+        for (let i = 1; i < s.pts.length; i++) {
+          d += ` L ${s.pts[i].x.toFixed(2)} ${s.pts[i].y.toFixed(2)}`;
+        }
+        groups[s.layerType].push(
+          `<path d="${d}" stroke-opacity="${s.alpha.toFixed(3)}" stroke-width="${s.lineWidth.toFixed(2)}" />`
+        );
+      });
+
+      const svgContent = `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${logicalWidth} ${logicalHeight}" width="${logicalWidth}mm" height="${logicalHeight}mm">
+  <rect width="100%" height="100%" fill="${palette.paperBg}" />
+  <g id="layer-1-ghost" fill="none" stroke="${palette.svgGhost}" stroke-linecap="round" stroke-linejoin="round">
+    ${groups.ghost.join('\n    ')}
+  </g>
+  <g id="layer-2-secondary" fill="none" stroke="${palette.svgSecondary}" stroke-linecap="round" stroke-linejoin="round">
+    ${groups.secondary.join('\n    ')}
+  </g>
+  <g id="layer-3-primary" fill="none" stroke="${palette.svgPrimary}" stroke-linecap="round" stroke-linejoin="round">
+    ${groups.primary.join('\n    ')}
+  </g>
+</svg>`;
+
+      const blob = new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.download = `plotter-ribbon-seed-${state.seed}.svg`;
+      link.href = url;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      showToast(`Exported True Vector SVG (${strokes.length} pen paths)`);
+    }
+
+    // Panel collapse / expand controls
+    const controlPanel = document.getElementById('controlPanel');
+    const openPanelBtn = document.getElementById('openPanelBtn');
+    document.getElementById('collapseBtn').addEventListener('click', () => {
+      controlPanel.classList.add('hidden');
+      openPanelBtn.classList.remove('hidden');
+    });
+    openPanelBtn.addEventListener('click', () => {
+      openPanelBtn.classList.add('hidden');
+      controlPanel.classList.remove('hidden');
+    });
+
+    // Seed & Reference Preset buttons
+    document.getElementById('regenerateBtn').addEventListener('click', () => {
+      state.isReferenceStudy = false;
+      state.seed = Math.floor(1000 + Math.random() * 8999);
+      state.timePhase = 0;
+      if (state.rdMode !== 'harmonic') {
+        rdEngine.configure(state.rdMode, state.seed);
+      }
+      startPlot(true);
+    });
+
+    document.getElementById('referencePresetBtn').addEventListener('click', () => {
+      state.isReferenceStudy = true;
+      state.seed = 4821;
+      state.rdMode = 'harmonic';
+      state.paletteKey = 'prussian';
+      state.lineThickness = 0.55;
+      state.lineCount = 340;
+      state.ribbonWidth = 1.0;
+      state.rdCoupling = 0.85;
+      state.twistFreq = 3.4;
+      state.timePhase = 0;
+
+      rdModeSelect.value = 'harmonic';
+      lineThicknessSlider.value = '0.55';
+      lineThicknessVal.textContent = '0.55 px';
+      lineCountSlider.value = '340';
+      lineCountVal.textContent = '340';
+      ribbonWidthSlider.value = '1.00';
+      ribbonWidthVal.textContent = '1.00×';
+      rdCouplingSlider.value = '0.85';
+      rdCouplingVal.textContent = '0.85';
+      twistFreqSlider.value = '3.4';
+      twistFreqVal.textContent = '3.4';
+      paletteNameBadge.textContent = PALETTES.prussian.name;
+      paperWrapper.style.backgroundColor = PALETTES.prussian.paperBg;
+      paperCacheCanvas = null;
+
+      renderPaletteButtons();
+      startPlot(true);
+      showToast('Restored Reference Study Composition');
+    });
+
+    // Reaction-Diffusion Mode Selector & Step Button
+    const rdModeSelect = document.getElementById('rdModeSelect');
+    rdModeSelect.addEventListener('change', (e) => {
+      state.rdMode = e.target.value;
+      rdEngine.configure(state.rdMode, state.seed);
+      startPlot(true);
+    });
+
+    document.getElementById('stepRdBtn').addEventListener('click', () => {
+      if (state.rdMode === 'harmonic') {
+        state.rdMode = 'coral';
+        rdModeSelect.value = 'coral';
+        rdEngine.configure('coral', state.seed);
+      }
+      rdEngine.injectAtNormalized(0.35 + Math.random() * 0.3, 0.25 + Math.random() * 0.5, 0.06, 0.9);
+      rdEngine.step(35);
+      startPlot(true);
+      showToast('Stepped Reaction-Diffusion PDE');
+    });
+
+    // ---------------------------------------------------------------------------
+    // 9. 3K ULTRA-HD RASTER (PNG / JPG) & TRUE VECTOR SVG EXPORT
+    // ---------------------------------------------------------------------------
+    function showToast(message) {
+      toastEl.textContent = message;
+      toastEl.classList.remove('opacity-0', 'translate-y-2');
+      toastEl.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => {
+        toastEl.classList.remove('opacity-100', 'translate-y-0');
+        toastEl.classList.add('opacity-0', 'translate-y-2');
+      }, 2400);
+    }
+
+    function render3KOffscreenCanvas() {
+      const palette = PALETTES[state.paletteKey];
+      const aspect = logicalWidth / Math.max(1, logicalHeight);
+      // 3K Master Print Resolution (3072px vertical height, preserving exact portrait aspect)
+      const targetH = 3072;
+      const targetW = Math.round(targetH * aspect);
+
+      const exportCanvas = document.createElement('canvas');
+      exportCanvas.width = targetW;
+      exportCanvas.height = targetH;
+      const eCtx = exportCanvas.getContext('2d', { alpha: false });
+
+      // 1. Render archival cotton rag paper base at full 3K pixel resolution
+      const grad = eCtx.createRadialGradient(
+        targetW * 0.5, targetH * 0.45, targetW * 0.08,
+        targetW * 0.5, targetH * 0.5, Math.max(targetW, targetH) * 0.78
+      );
+      grad.addColorStop(0, palette.paperBg);
+      grad.addColorStop(1, palette.paperTint);
+      eCtx.fillStyle = grad;
+      eCtx.fillRect(0, 0, targetW, targetH);
+
+      if (state.paperTexture) {
+        const rng = new SeededRandom(9103);
+        const imgData = eCtx.getImageData(0, 0, targetW, targetH);
+        const data = imgData.data;
+        for (let i = 0; i < data.length; i += 4) {
+          const grain = (rng.next() - 0.5) * 9;
+          data[i] = Math.min(255, Math.max(0, data[i] + grain));
+          data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + grain));
+          data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + grain * 0.9));
+        }
+        eCtx.putImageData(imgData, 0, 0);
+
+        const scaleRatio = targetH / logicalHeight;
+        eCtx.save();
+        eCtx.strokeStyle = 'rgba(130, 118, 102, 0.045)';
+        eCtx.lineWidth = 0.7 * scaleRatio;
+        const fiberCount = Math.floor((logicalWidth * logicalHeight) / 2800);
+        for (let i = 0; i < fiberCount; i++) {
+          const fx = rng.range(0, targetW);
+          const fy = rng.range(0, targetH);
+          const angle = rng.range(0, Math.PI * 2);
+          const len = rng.range(4, 14) * scaleRatio;
+          eCtx.beginPath();
+          eCtx.moveTo(fx, fy);
+          eCtx.quadraticCurveTo(
+            fx + Math.cos(angle + 0.35) * len * 0.5,
+            fy + Math.sin(angle + 0.35) * len * 0.5,
+            fx + Math.cos(angle) * len,
+            fy + Math.sin(angle) * len
+          );
+          eCtx.stroke();
+        }
+        eCtx.restore();
+      }
+
+      // 2. Render full-precision mathematical plotter strokes scaled cleanly to 3K
+      const strokes3K = buildPlotterStrokes(targetW, targetH, state.timePhase);
+      const nibScale = targetH / logicalHeight;
+
+      eCtx.save();
+      eCtx.globalCompositeOperation = 'multiply';
+      for (let i = 0; i < strokes3K.length; i++) {
+        const s = strokes3K[i];
+        drawStrokeToContext(eCtx, {
+          pts: s.pts,
+          rgb: s.rgb,
+          alpha: s.alpha,
+          lineWidth: s.lineWidth * nibScale
+        });
+      }
+      eCtx.restore();
+
+      return { exportCanvas, targetW, targetH };
+    }
+
+    function exportHighResRaster(format = 'png') {
+      showToast(`Rendering 3K ${format.toUpperCase()} master print...`);
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          const { exportCanvas, targetW, targetH } = render3KOffscreenCanvas();
+          const mimeType = format === 'jpg' ? 'image/jpeg' : 'image/png';
+          const quality = format === 'jpg' ? 0.96 : 1.0;
+          const ext = format === 'jpg' ? 'jpg' : 'png';
+
+          exportCanvas.toBlob((blob) => {
+            if (!blob) return;
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.download = `plotter-ribbon-3k-${targetW}x${targetH}-seed-${state.seed}.${ext}`;
+            link.href = url;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+            showToast(`Saved 3K ${format.toUpperCase()} (${targetW}×${targetH}px)`);
+          }, mimeType, quality);
+        }, 20);
+      });
+    }
+
+    renderPaletteButtons();
+
+    // Sliders: Thickness, Density, Width, RD Coupling, Twist Nodes, Speed
+    const lineThicknessSlider = document.getElementById('lineThicknessSlider');
+    const lineThicknessVal = document.getElementById('lineThicknessVal');
+    lineThicknessSlider.addEventListener('input', (e) => {
+      state.lineThickness = parseFloat(e.target.value);
+      lineThicknessVal.textContent = `${state.lineThickness.toFixed(2)} px`;
+    });
+    lineThicknessSlider.addEventListener('change', () => startPlot(true));
+
+    const lineCountSlider = document.getElementById('lineCountSlider');
+    const lineCountVal = document.getElementById('lineCountVal');
+    lineCountSlider.addEventListener('input', (e) => {
+      state.lineCount = parseInt(e.target.value, 10);
+      lineCountVal.textContent = state.lineCount;
+    });
+    lineCountSlider.addEventListener('change', () => startPlot(true));
+
+    const ribbonWidthSlider = document.getElementById('ribbonWidthSlider');
+    const ribbonWidthVal = document.getElementById('ribbonWidthVal');
+    ribbonWidthSlider.addEventListener('input', (e) => {
+      state.ribbonWidth = parseFloat(e.target.value);
+      ribbonWidthVal.textContent = `${state.ribbonWidth.toFixed(2)}×`;
+    });
+    ribbonWidthSlider.addEventListener('change', () => startPlot(true));
+
+    const rdCouplingSlider = document.getElementById('rdCouplingSlider');
+    const rdCouplingVal = document.getElementById('rdCouplingVal');
+    rdCouplingSlider.addEventListener('input', (e) => {
+      state.rdCoupling = parseFloat(e.target.value);
+      rdCouplingVal.textContent = state.rdCoupling.toFixed(2);
+    });
+    rdCouplingSlider.addEventListener('change', () => startPlot(true));
+
+    const twistFreqSlider = document.getElementById('twistFreqSlider');
+    const twistFreqVal = document.getElementById('twistFreqVal');
+    twistFreqSlider.addEventListener('input', (e) => {
+      state.twistFreq = parseFloat(e.target.value);
+      twistFreqVal.textContent = state.twistFreq.toFixed(1);
+    });
+    twistFreqSlider.addEventListener('change', () => startPlot(true));
+
+    const speedSlider = document.getElementById('speedSlider');
+    const speedVal = document.getElementById('speedVal');
+    speedSlider.addEventListener('input', (e) => {
+      state.plotSpeed = parseInt(e.target.value, 10);
+      speedVal.textContent = `${state.plotSpeed} lines/f`;
+    });
+
+    // Toggles
+    const instantToggleBtn = document.getElementById('instantToggleBtn');
+    const instantBadge = document.getElementById('instantBadge');
+    instantToggleBtn.addEventListener('click', () => {
+      state.instantPlot = !state.instantPlot;
+      instantBadge.textContent = state.instantPlot ? 'ON' : 'OFF';
+      if (state.instantPlot) {
+        instantToggleBtn.classList.add('border-[#233b5d]/40', 'bg-[#233b5d]/10');
+        instantBadge.className = 'px-1.5 py-0.5 rounded-md text-[9px] mono bg-[#233b5d] text-white';
+        if (state.isPlotting) startPlot(false);
+      } else {
+        instantToggleBtn.classList.remove('border-[#233b5d]/40', 'bg-[#233b5d]/10');
+        instantBadge.className = 'px-1.5 py-0.5 rounded-md text-[9px] mono bg-stone-200 text-slate-600';
+        startPlot(false);
+      }
+    });
+
+    const paperTextureBtn = document.getElementById('paperTextureBtn');
+    const paperBadge = document.getElementById('paperBadge');
+    paperTextureBtn.addEventListener('click', () => {
+      state.paperTexture = !state.paperTexture;
+      paperBadge.textContent = state.paperTexture ? 'ON' : 'OFF';
+      if (state.paperTexture) {
+        paperTextureBtn.classList.add('border-[#233b5d]/40', 'bg-[#233b5d]/10');
+        paperBadge.className = 'px-1.5 py-0.5 rounded-md text-[9px] mono bg-[#233b5d] text-white';
+      } else {
+        paperTextureBtn.classList.remove('border-[#233b5d]/40', 'bg-[#233b5d]/10');
+        paperBadge.className = 'px-1.5 py-0.5 rounded-md text-[9px] mono bg-stone-200 text-slate-600';
+      }
+      const prevInstant = state.instantPlot;
+      state.instantPlot = true;
+      startPlot(false);
+      state.instantPlot = prevInstant;
+    });
+
+    const breatheToggleBtn = document.getElementById('breatheToggleBtn');
+    const breatheBadge = document.getElementById('breatheBadge');
+    breatheToggleBtn.addEventListener('click', () => {
+      state.breathing = !state.breathing;
+      breatheBadge.textContent = state.breathing ? 'ON' : 'OFF';
+      if (state.breathing) {
+        breatheToggleBtn.classList.add('border-[#233b5d]/40', 'bg-[#233b5d]/10');
+        breatheBadge.className = 'px-1.5 py-0.5 rounded-md text-[9px] mono bg-[#233b5d] text-white';
+        showToast('Live Morphogenesis Drift Active');
+      } else {
+        breatheToggleBtn.classList.remove('border-[#233b5d]/40', 'bg-[#233b5d]/10');
+        breatheBadge.className = 'px-1.5 py-0.5 rounded-md text-[9px] mono bg-stone-200 text-slate-600';
+        updateTelemetry();
+      }
+    });
+
+    // Interactive Canvas Pointer / Touch: Drag to inject RD chemical reagent, or Tap to replay plot
+    let isPointerDown = false;
+    let pointerMoved = false;
+
+    function injectPointerChemical(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const nx = (clientX - rect.left) / rect.width;
+      const ny = (clientY - rect.top) / rect.height;
+      if (nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1) {
+        if (state.rdMode === 'harmonic') {
+          state.rdMode = 'coral';
+          rdModeSelect.value = 'coral';
+          rdEngine.configure('coral', state.seed);
+        }
+        rdEngine.injectAtNormalized(nx, ny, 0.05, 0.92);
+        rdEngine.step(14);
+      }
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      isPointerDown = true;
+      pointerMoved = false;
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!isPointerDown) return;
+      pointerMoved = true;
+      injectPointerChemical(e.clientX, e.clientY);
+      if (!state.breathing) {
+        const prevInstant = state.instantPlot;
+        state.instantPlot = true;
+        startPlot(true);
+        state.instantPlot = prevInstant;
+      }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      if (!isPointerDown) return;
+      isPointerDown = false;
+      if (!pointerMoved && !state.breathing) {
+        startPlot(false);
+      } else if (pointerMoved) {
+        showToast('Injected RD Reagent & Updated Plotter Field');
+      }
+    });
+
+    // Export listeners
+    document.getElementById('exportPngBtn').addEventListener('click', () => exportHighResRaster('png'));
+    document.getElementById('exportJpgBtn').addEventListener('click', () => exportHighResRaster('jpg'));
+    document.getElementById('exportSvgBtn').addEventListener('click', exportVectorSVG);
+
+    // Responsive resize observer
+    let resizeTimeout;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimeout);
+      resizeTimeout = setTimeout(resizeCanvas, 120);
+    });
+
+    // Initialize on load
+    window.addEventListener('load', () => {
+      resizeCanvas();
+      requestAnimationFrame(animationLoop);
+    });
+  </script>
+</body>
+</html>
